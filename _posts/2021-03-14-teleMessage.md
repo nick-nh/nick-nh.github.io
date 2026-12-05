@@ -37,7 +37,14 @@ tags: [скрипт,lua,qlua,квик,quik]
 START_TELEGRAM = ON<br>
 TELEGRAM_PIPENAME = telegram_pipe<br>
 TOKEN = Your TOKEN<br>
+CHAT_ID = ID Чата<br>
 USE_ENCODING = windows-1251<br>
+PROXY_TYPE = HTTP<br>
+PROXY_ADDRESS =<br>
+PROXY_PORT = 8080<br>
+PROXY_USERNAME =<br>
+PROXY_PASSWORD =<br>
+
 [EMAIL]<br>
 START_EMAIL = ON<br>
 EMAIL_PIPENAME = email_pipe<br>
@@ -53,7 +60,9 @@ PASSWORD = pass<br>
 Раздел [TELEGRAM] - раздел настройки отправки сообщений в **Телеграм**. Если необходима отправка сообщений в **Телеграм**, то необходимо установить настройку START_TELEGRAM = ON, иначе OFF. Сообщения в **Телеграм** отправляются в зарегистрированный бот. О регистрации ботов в **Телеграм** можно найти подробную инструкцию на сайте сервиса **Телеграм** или воспользоваться поиском.<br>
 - TELEGRAM_PIPENAME - это сервисная настройка имени канала передачи сообщений. Если планируется использовать только один сервер отправки сообщений, то данное поле необходимо оставить без изменения.<br>
 - TOKEN - здесь вводится токен, полученный при регистрации бота в **Телеграм**. Если не введен токен, то отправка сообщений в телегам будет невозможна.<br>
+- CHAT_ID - здесь вводится id чата, в который добавлен бот. Если не введен CHAT_ID, то после запуска сервера необходимо в чате написать любое сообщение боту и сервер зарегистрируется в этом чате. Также здесь можно указать несколько чатов через точку с запятой ; Тогда отправка сообщений будет в несколько чатов.<br>
 - USE_ENCODING = windows-1251. Данная настройка определяет тип кодировки текста сообщений отправляемых из терминала. Т.к. Квик поддерживает только кодировку Win1251, то данную настройку необходимо оставить без изменения.
+- PROXY_ - поля, определяющие адрес прокси сервера через который будет подключение к серверам Телеграм
 
 Раздел [EMAIL] - раздел настройки отправки сообщений на электронную почту. Если необходима отправка почтовых сообщений, то необходимо установить START_EMAIL = ON, иначе OFF.<br>
 - EMAIL_PIPENAME - это сервисная настройка имени канала передачи сообщений. Если планируется использовать только один сервер отправки сообщений, то данное поле необходимо оставить без изменения.<br>
@@ -67,81 +76,131 @@ PASSWORD = pass<br>
 - PASSWORD - ваш пароль
 <br>
 
-[Файл luaPipeTest.lua](https://github.com/nick-nh/qlua/blob/master/telegramQuik/luaPipeTest.lua) - это тест для библиотеки, пример использования отправки и приема сообщений.<br>
-[Файл ansi2utf8.lua](https://github.com/nick-nh/qlua/blob/master/telegramQuik/ansi2utf8.lua) - Библиотека конвертации ansi(win1251)<->utf8. На данный момент не используется, т.к. сам сервер отправки производит конвертацию сообщения в utf8.
-
-Для подключения необходимо в свои скрипты подключить библиотеку luaPipe.dll через require('luaPipe').
+[Файл test.lua](https://github.com/nick-nh/qlua/blob/master/telegramQuik/test.lua) - это тест для библиотеки, пример использования отправки и приема сообщений.<br>
 
 ## Методы
 
 Пример запуска сервера отправки<br>
 os.execute('start cmd /c call "'..path..'\\telegramServer\\startTeleServer.bat'..'"')
 
-#### SendMessage
+#### Отправка сообщения
 Вызов
-- #### luaPipe.SendMessage(str, 'telegram_pipe')
-- #### luaPipe.SendMessage(str, 'email_pipe')<br>
+
+    ````
+    local Sec = {NAME = 'Инструмент', SEC_CODE = 'Код'}
+    local pos = 10
+    local pos_avg = 123.1
+    local stop_loss = 110.2
+    local take_profit = 140.3
+    local strin = '##9989 Внимание!\n\n'
+    strin = strin..Sec.NAME..', '..Sec.SEC_CODE..'\n\n'
+    strin = strin..'Открытие позиции '..(pos > 0 and 'ЛОНГ' or (pos < 0 and 'ШОРТ' or '---'))..'\n\n'
+    strin = strin..'##128309 Цена открытия '..tostring(pos_avg)..'\n\n'
+    strin = strin..'##128308 Уровень стоп-заявки '..tostring(stop_loss)..'\n\n'
+    strin = strin..'##127919 Уровень тейк-профит '..tostring(take_profit)..'\n\n'
+
+    --отправка сообщения:
+    local function SendTeleMessage(msg, pipe_name)
+    local tele_pipe = io.open("\\\\.\\PIPE\\"..pipe_name, "wb") -- открываем именованный канал
+    if not tele_pipe then
+        return false
+    end
+    tele_pipe:write(msg) -- записываем сообщение в канал
+    tele_pipe:close() -- закрываем канал
+    end
+
+    SendTeleMessage(strin, 'telegram_pipe')
+    ````
 
 где
-- str - строка сообщения
+- msg - строка сообщения
 - 'telegram_pipe' - имя канала отправки (TELEGRAM_PIPENAME) в телеграм, заданного в файле settings.ini
 - 'email_pipe' - имя канала отправки (EMAIL_PIPENAME) на почту, заданного в файле settings.ini
 
 
-#### GetIncomeMessages
+Поддержка MessageThreadId в JSON формате (Сообщение в тему чата, группы).
+
+Базовый формат - это отправить просто сообщение в виде текста. MessagesQServer его примет и отправит по заданным настройкам в файле параметров settings.ini
+Этот формат отправки продолжат поддерживаться. Но теперь добавлен новый метод через JSON.
+
+Теперь в lua скрипте может подготовить сообщение в формате JSON:
+
+Для Телеграм:
+
+    text = ([[{
+        "Message": "strin",
+        "Telegram": {
+            "Token": "34535356363636"
+            "ChatId": "123456789",
+            "ReplyToMessageId": 123,
+            "DisableNotification": true,
+            "ParseMode": "Markdown"
+        }
+    }]]):gsub('strin', strin)
+
+Token задавать не обязательно, но задав его отличным от базового будет отправлено сообщение другому боту.
+
+или для Email:
+
+    text = ([[{
+        "Message": "strin",
+        "Email": {
+            "Sender": "from@example.com",
+            "Recipient": "to@example.com",
+            "ToCopy": "to1@example.com;to2@example.com",
+            "Subject": "Новая тема",
+            "SmtpServer": "smtp.example.com",
+            "ServerPort": 587,
+            "Login": "user",
+            "Password": "pass"
+        }
+    }]]):gsub('strin', strin)
+
+В данных примерах подготавливается таблица как многострочная строка с параметрами отправки, в которой подменяется для поля Message полный текст сообщения, который тоже может быть многострочным.
+
+MessagesQServer его прочитает, определит что это JSON, разберет параметры и отправит уже с ними, а не с базовыми из файла settings.ini.
+
+Т.о. можно из скрипта определять в какую группу, чат, адрес почты отправлять сообщение, переопределяя базовые параметры.
+Возможно указывать только параметры отличные от базовых.
+
+
+#### Получение сообщений
 Вызов
-#### local str = luaPipe.GetIncomeMessages('telegram_pipe')
+
+    ````
+    -- Получение сообщений из канала сервера отправки сообщений
+    ---@param pipe_name string
+    local function GetTeleMessage(pipe_name)
+        assert(type(pipe_name) == 'string', 'GetTeleMessage: pipe_name is empty')
+
+        local tele_pipe = io.open("\\\\.\\PIPE\\out_"..pipe_name, "rb")
+        if not tele_pipe then
+            return false,  'Can\'t open channel out_'..pipe_name
+        end
+
+        local rd = ''
+        local ct = os.time()
+
+        while os.time() - ct < 2 and rd == '' do
+            rd = tele_pipe:read('*a')
+        end
+        tele_pipe:close()
+
+        if type(rd) == 'string' then
+            local t = assert(load('return '..rd))()
+            if type(t) == 'table' then
+            return t
+            end
+        end
+        return rd
+    end
+
+    local str = GetTeleMessage('telegram_pipe')
+    ````
 
 где
 - 'telegram_pipe' - имя канала отправки (TELEGRAM_PIPENAME), заданного в файле settings.ini
 
-Возвращается сериализованная таблица сообщений в виде строки.<br>
-Для получения таблицы из строки представления можно воспользоваться методом:<br>
-#### local t = assert(load('return '..str))()
-Полученные сообщения будут сохранены в массиве t[1], t[2] т.д.
-
-## Использование без библиотеки luaPipe
-
-Язык Lua позволяет открывать именованные каналы через команду io.open. Поэтому возможна отправка используя такой синтаксис
-
-    local function SendTeleMessage(msg, pipe_name)
-        local tele_pipe = io.open("\\\\.\\PIPE\\"..pipe_name, "w+b") -- открываем именованный канал
-        if not tele_pipe then
-            return false
-        end
-        tele_pipe:write(msg) -- записываем сообщение в канал
-        tele_pipe:close() -- закрываем канал
-    end
-
-А чтение из канала таким образом:
-
-    -- Аналогично прошлому примеру записываем в канал команду GetTeleMessage, чтобы сервер отправки вернул нам накопленные сообщения
-    local function GetTeleMessage(pipe_name)
-        local tele_pipe = io.open("\\\\.\\PIPE\\"..pipe_name, "w+b")
-        if not tele_pipe then
-            return false
-        end
-        tele_pipe:write('GetIncomeMessages()') -- записываем команду в канал
-
-        local rd = ''
-        local ct = os.time()
-        -- Т.к. время ожидания ответа может быть не мгновенным, то ожидаем 2 секунды, читая из канала ответ.
-        while os.time() - ct < 2 and rd == '' do
-            rd = tele_pipe:read('*a')
-        end
-        tele_pipe:close() -- закрываем канал
-
-        --Формат возврата - сериализованная таблица сообщений в виде строки
-        if type(rd) == 'string' then
-            local t = assert(loadstring('return '..rd))() -- загружаем в таблицу
-            if type(t) == 'table' then
-                return t
-            end
-        end
-    end
-
-
 ## Сборка
 
 Если вы хотите сами собрать библиотеки, то чтобы собрать MessagesQServer необходимо установить через NuGet в проект пакет Telegram.Bot.<br>
-Для сборки luaPipe достаточно ее выполнить VS.
