@@ -3,7 +3,7 @@ layout: post
 title: "Отправка сообщений из Квик"
 author: "nnh"
 description: Отправка сообщений из Квик.
-tags: [скрипт,lua,qlua,квик,quik]
+tags: [скрипт,lua,qlua,квик,quik,телеграм,оповещения]
 ---
 
 Из терминала Квик можно отправлять оповещения на почту и в **Телеграм**. Для этого используется решение [telegramQuik](https://github.com/nick-nh/qlua/tree/master/telegramQuik).
